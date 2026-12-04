@@ -530,7 +530,12 @@ export async function performAction(user: SessionUser, id: ObjectId, input: Acti
         { actor: user, at, action: "resolved" },
       ))!;
       await addMessage(g, user, "resolution", body, await saveFiles(g, files, user, false, at), at);
-      await N("resolved", `${user.name} resolved ${g.number}:\n\n${body}\n\nAccept it, or dispute it within ${cfg.reopenWindowDays} working days. With no reply it closes on its own.`);
+      await N(
+        "resolved",
+        `${user.name} resolved ${g.number}:\n\n${body}\n\nAccept it, or dispute it within ${cfg.reopenWindowDays} working days. With no reply it closes on its own.`,
+        recipientsAll,
+        "resolved",
+      );
       break;
     }
     case "accept": {

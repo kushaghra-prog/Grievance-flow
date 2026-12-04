@@ -448,4 +448,39 @@ describe("API route authorization & security controls", () => {
     );
     expect(badEmailRes.status).toBe(400);
   });
+
+  it("emits 'resolved' outbox notifications for contractor and officer on resolve", async () => {
+    const { performAction } = await import("@/lib/grievances");
+    const g = makeGrievance({ status: "Under review" });
+    const insertedOutbox: Array<{ event: string; channel: string; userId: ObjectId }> = [];
+
+    mockCols.mockResolvedValue({
+      grievances: {
+        findOne: vi.fn(async () => g),
+        updateOne: vi.fn(async () => ({ matchedCount: 1 })),
+      },
+      settings: { findOne: vi.fn(async () => null) },
+      holidays: { find: () => ({ toArray: async () => [] }) },
+      messages: { insertOne: vi.fn(async () => ({})) },
+      users: {
+        find: () => ({
+          toArray: async () => [
+            { _id: contractorAbc._id, email: contractorAbc.email },
+            { _id: officerPe1._id, email: officerPe1.email },
+          ],
+        }),
+      },
+      outbox: {
+        insertMany: vi.fn(async (docs: Array<{ event: string; channel: string; userId: ObjectId }>) => {
+          insertedOutbox.push(...docs);
+        }),
+      },
+    });
+
+    const updated = await performAction(officerPe1, g._id, { action: "resolve", body: "Payment cleared" });
+    expect(updated.status).toBe("Resolved");
+    const resolvedRows = insertedOutbox.filter((d) => d.event === "resolved");
+    expect(resolvedRows).toHaveLength(4);
+    expect(resolvedRows.map((d) => d.channel).sort()).toEqual(["email", "email", "in_app", "in_app"]);
+  });
 });
