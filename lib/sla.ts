@@ -47,7 +47,10 @@ export function activeDue(g: SlaView): Date | null {
 
 export function activeDeadlineKind(g: SlaView): "acknowledge" | "resolve" | null {
   if (!activeDue(g)) return null;
-  return g.level === 1 && !g.acknowledgedAt && g.ack ? "acknowledge" : "resolve";
+  if (g.level === 1 && !g.acknowledgedAt && g.ack) {
+    return g.ack.dueAt <= g.resolve.dueAt ? "acknowledge" : "resolve";
+  }
+  return "resolve";
 }
 
 export type EscalationPlan =

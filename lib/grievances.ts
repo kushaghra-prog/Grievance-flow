@@ -164,11 +164,20 @@ export interface UploadedFile {
 
 export async function filesFromForm(form: FormData): Promise<UploadedFile[]> {
   const out: UploadedFile[] = [];
+  let totalBytes = 0;
   for (const v of form.getAll("files")) {
     if (typeof v === "string" || !v || (v as File).size === 0) continue;
     const f = v as File;
     if (f.size > MAX_FILE_BYTES) throw badRequest(`${f.name} is larger than 4 MB`);
-    out.push({ name: f.name, type: f.type || "application/octet-stream", size: f.size, bytes: new Uint8Array(await f.arrayBuffer()) });
+    totalBytes += f.size;
+    if (totalBytes > MAX_FILE_BYTES) throw badRequest("Total attachments size exceeds 4 MB");
+    const cleanName = (f.name.split(/[/\\]/).pop() || "attachment").replace(/[\r\n\0]/g, "_").slice(0, 200);
+    out.push({
+      name: cleanName,
+      type: f.type || "application/octet-stream",
+      size: f.size,
+      bytes: new Uint8Array(await f.arrayBuffer()),
+    });
   }
   return out;
 }
@@ -303,7 +312,10 @@ export async function createGrievance(user: SessionUser, input: CreateInput, fil
 
   // Link to an earlier grievance instead of creating a new one
   if (input.linkToId) {
+    if (!ObjectId.isValid(input.linkToId)) throw badRequest("Invalid grievance ID to link to");
     const earlier = await loadVisible(user, new ObjectId(input.linkToId));
+    if (earlier.status === "Closed") throw badRequest("Cannot link to a closed grievance");
+    if (!earlier.packageId.equals(pkg._id)) throw badRequest("Linked grievance belongs to a different package");
     const ids = await saveFiles(earlier, files, user, false, at);
     await addMessage(earlier, user, "linked_submission", `Subject: ${subject}\n\n${description}${amount != null ? `\n\nAmount: ₹${amount.toLocaleString("en-IN")}` : ""}${reference ? `\nReference: ${reference}` : ""}`, ids, at);
     await writeAudit({ actor: user, at, entity: "grievance", entityId: earlier._id, grievanceId: earlier._id, action: "linked_submission", note: `Contractor linked a new submission "${subject}" instead of raising a duplicate` });
@@ -544,7 +556,8 @@ export async function performAction(user: SessionUser, id: ObjectId, input: Acti
       if (!body) throw badRequest("Explain why you dispute the resolution");
       const plan = planReopen(g, at, cfg, cal);
       if ("error" in plan) throw badRequest(plan.error);
-      const routedOfficer = g.routed.find((r) => r.level === plan.level)!;
+      const routedOfficer = g.routed.find((r) => r.level === plan.level);
+      if (!routedOfficer) throw badRequest(`No Level ${plan.level} officer is routed for this grievance`);
       const assignee = await resolveAssignee(routedOfficer.officerId, at, cfg);
       g = (await commit(
         g,
@@ -555,6 +568,7 @@ export async function performAction(user: SessionUser, id: ObjectId, input: Acti
           resolvedAt: null,
           autoCloseAt: null,
           breached: false,
+          breachedAt: null,
           currentOfficerId: assignee.officerId,
           currentOfficerName: assignee.officerName,
           resolve: { originalDueAt: plan.due, dueAt: plan.due },

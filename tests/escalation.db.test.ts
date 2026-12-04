@@ -178,4 +178,37 @@ describe.skipIf(!uri)("escalation (MongoDB)", () => {
     const d = await svc.findDuplicates(abc, { packageId: pkg._id, category: "Payment delay", subject: "Payment of RA bill 14 still unpaid" });
     expect(d).toHaveLength(1);
   });
+
+  it("isolates contractor data by company", async () => {
+    const id = await raise("ABC private billing dispute");
+    const xyz = await user("xyz@contractor.test");
+    await expect(svc.loadVisible(xyz, id)).rejects.toThrow(/not found/i);
+    await expect(svc.performAction(xyz, id, { action: "comment", body: "Snooping" })).rejects.toThrow(/not found/i);
+  });
+
+  it("handles reopen, Variant C second dispute to Level 3, acceptance and notifications", async () => {
+    const cfg = await getConfig();
+    await saveConfig({ ...cfg, variants: { ...cfg.variants, C: true } });
+    const id = await raise();
+    const pe1 = await user("pe1@portal.test");
+    const ce = await user("ce@portal.test");
+    const abc = await user("abc@contractor.test");
+
+    await svc.performAction(pe1, id, { action: "acknowledge" });
+    await svc.performAction(pe1, id, { action: "resolve", body: "First reply" });
+    await svc.performAction(abc, id, { action: "dispute", body: "Not solved" });
+    await svc.performAction(pe1, id, { action: "resolve", body: "Second reply" });
+    const g2 = await svc.performAction(abc, id, { action: "dispute", body: "Still unresolved" });
+    expect(g2.level).toBe(3);
+    expect(g2.reopenCount).toBe(2);
+
+    await svc.performAction(ce, id, { action: "resolve", body: "Final L3 resolution" });
+    const closed = await svc.performAction(abc, id, { action: "accept", body: "Satisfied", rating: 5 });
+    expect(closed.status).toBe("Closed");
+    expect(closed.rating).toBe(5);
+
+    const { outbox, audit } = await db.cols();
+    expect(await outbox.countDocuments({ grievanceId: id, event: "resolved" })).toBeGreaterThanOrEqual(4);
+    expect(await audit.countDocuments({ grievanceId: id, action: "reopened_second_dispute_to_level3" })).toBeGreaterThanOrEqual(1);
+  });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activeDue, planCreate, planEscalation, planReopen, planResume } from "@/lib/sla";
+import { activeDeadlineKind, activeDue, canOfficerMove, planCreate, planEscalation, planReopen, planResume } from "@/lib/sla";
 import { DEFAULT_CONFIG, type Config, type GrievanceDoc } from "@/lib/types";
 import { istTime as ist, makeCalendar } from "@/lib/workcal";
 import { isSimilar } from "@/lib/similarity";
@@ -121,5 +121,28 @@ describe("duplicate subjects", () => {
   });
   it("does not match unrelated subjects", () => {
     expect(isSimilar("RA Bill 14 payment pending", "Land at Km 12 not handed over")).toBe(false);
+  });
+});
+
+describe("SLA status transitions and deadline kind consistency", () => {
+  it("enforces allowed officer state transitions", () => {
+    expect(canOfficerMove("Submitted", "Acknowledged")).toBe(true);
+    expect(canOfficerMove("Submitted", "Resolved")).toBe(false);
+    expect(canOfficerMove("Acknowledged", "Under review")).toBe(true);
+    expect(canOfficerMove("Acknowledged", "Resolved")).toBe(true);
+    expect(canOfficerMove("Awaiting contractor", "Resolved")).toBe(false);
+    expect(canOfficerMove("Closed", "Under review")).toBe(false);
+  });
+
+  it("matches activeDeadlineKind to whichever deadline expires first", () => {
+    const g = fresh(ist("2026-12-07", 10));
+    expect(activeDeadlineKind(g)).toBe("acknowledge");
+    const resolveEarlier = {
+      ...g,
+      ack: { originalDueAt: endOf("2026-12-16"), dueAt: endOf("2026-12-16") },
+      resolve: { originalDueAt: endOf("2026-12-09"), dueAt: endOf("2026-12-09") },
+    } as GrievanceDoc;
+    expect(activeDue(resolveEarlier)).toEqual(endOf("2026-12-09"));
+    expect(activeDeadlineKind(resolveEarlier)).toBe("resolve");
   });
 });

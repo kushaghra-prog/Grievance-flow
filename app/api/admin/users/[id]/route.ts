@@ -16,12 +16,19 @@ export const PATCH = route<{ params: Promise<{ id: string }> }>(async (req, { pa
   const before = await users.findOne({ _id: id });
   if (!before) throw notFound("User not found");
   const set: Partial<UserDoc> = {};
-  if (typeof b.name === "string" && b.name.trim()) set.name = b.name.trim();
-  if (typeof b.designation === "string") set.designation = b.designation.trim() || null;
-  if (typeof b.company === "string") set.company = b.company.trim() || null;
+  if (typeof b.name === "string" && b.name.trim()) set.name = b.name.trim().slice(0, 200);
+  if (typeof b.designation === "string") set.designation = b.designation.trim().slice(0, 200) || null;
   if (typeof b.role === "string") {
     if (!["contractor", "officer", "admin"].includes(b.role)) throw badRequest("Bad role");
     set.role = b.role as Role;
+  }
+  const targetRole = set.role ?? before.role;
+  if (typeof b.company === "string") {
+    const trimmed = b.company.trim().slice(0, 200);
+    if (targetRole === "contractor" && !trimmed) throw badRequest("Company is required for contractor users");
+    set.company = trimmed || null;
+  } else if (targetRole === "contractor" && !before.company) {
+    throw badRequest("Company is required for contractor users");
   }
   if (typeof b.active === "boolean") {
     if (id.equals(admin._id) && !b.active) throw badRequest("You cannot deactivate yourself");
@@ -29,8 +36,15 @@ export const PATCH = route<{ params: Promise<{ id: string }> }>(async (req, { pa
   }
   if ("alternateId" in b) {
     const a = b.alternateId as string | null;
-    if (a && ObjectId.isValid(a) && id.equals(new ObjectId(a))) throw badRequest("An officer cannot be their own alternate");
-    set.alternateId = a && ObjectId.isValid(a) ? new ObjectId(a) : null;
+    if (a) {
+      if (!ObjectId.isValid(a)) throw badRequest("Invalid alternate officer");
+      if (id.equals(new ObjectId(a))) throw badRequest("An officer cannot be their own alternate");
+      const alt = await users.findOne({ _id: new ObjectId(a), role: { $in: ["officer", "admin"] }, active: true });
+      if (!alt) throw badRequest("Alternate must be an active officer or admin");
+      set.alternateId = alt._id;
+    } else {
+      set.alternateId = null;
+    }
   }
   const fields = Object.keys(set);
   if (typeof b.password === "string" && b.password) {

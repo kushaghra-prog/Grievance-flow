@@ -15,9 +15,10 @@ export const PATCH = route<{ params: Promise<{ id: string }> }>(async (req, { pa
   const before = await packages.findOne({ _id: id });
   if (!before) throw notFound();
   const set: Partial<PackageDoc> = {};
-  if (typeof b.name === "string" && b.name.trim()) set.name = b.name.trim();
-  if (typeof b.company === "string" && b.company.trim()) set.company = b.company.trim();
+  if (typeof b.name === "string" && b.name.trim()) set.name = b.name.trim().slice(0, 200);
+  if (typeof b.company === "string" && b.company.trim()) set.company = b.company.trim().slice(0, 200);
   if (typeof b.active === "boolean") set.active = b.active;
+  if (!Object.keys(set).length) return { ok: true };
   await packages.updateOne({ _id: id }, { $set: set });
   await writeAudit({ actor: admin, at: await now(), entity: "package", entityId: id, action: "package_updated", before, after: { ...before, ...set }, fields: Object.keys(set) });
   return { ok: true };
