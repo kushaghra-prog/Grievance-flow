@@ -1,0 +1,16 @@
+# Copy this file to .github/workflows/escalation-cron.yml in your repository.
+# Runs the escalation sweep every 5 minutes, independently of Vercel's cron plan limits.
+# Set two repository secrets: APP_URL (e.g. https://your-app.vercel.app) and CRON_SECRET.
+name: escalation-sweep
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch: {}
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call /api/cron/escalate
+        run: |
+          curl -fsS -X POST "${{ secrets.APP_URL }}/api/cron/escalate" \
+            -H "Authorization: Bearer ${{ secrets.CRON_SECRET }}"
