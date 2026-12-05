@@ -537,14 +537,11 @@ npm test
 ### Latest Verified Results
 
 - **`npm run typecheck`** (`tsc --noEmit`): **Passed** (`exit 0`).
-- **`npm test`** (`vitest run`): **55 passed | 10 skipped (65 total)**
+- **`npm test`** (`vitest run`): **Test files passed: 4/4 · Tests passed: 65/65 · Tests failed: 0**
   - `tests/workcal.test.ts`: **26 passed**
   - `tests/sla.test.ts`: **20 passed**
   - `tests/security-and-api.test.ts`: **9 passed**
-  - `tests/escalation.db.test.ts`: **10 skipped** in sandbox because `mongodb-memory-server` could not open `package.json` above the workspace boundary (`EPERM`); run with `MONGODB_TEST_URI` pointing to a running MongoDB instance (e.g. `mongodb://127.0.0.1:27017`) to execute all 10 integration tests:
-    ```bash
-    MONGODB_TEST_URI=mongodb://127.0.0.1:27017 npm test
-    ```
+  - `tests/escalation.db.test.ts`: **10 passed** (all MongoDB integration tests executed successfully)
 
 ---
 
